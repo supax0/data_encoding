@@ -1,0 +1,11 @@
+// The root file of the data_encoding package: the Arabic spellings of its modules.
+
+module base32 { ar: قاعدة32 };
+module base64 { ar: قاعدة64 };
+module cbor { ar: سيبور };
+module codecs { ar: مرمزات };
+module der { ar: دي_إي_آر };
+module hex { ar: سداسي };
+module msgpack { ar: ماسج_باك };
+module pem { ar: بي_إي_إم };
+module varint { ar: فارنت };

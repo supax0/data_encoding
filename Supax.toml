@@ -1,0 +1,15 @@
+[package]
+name = "data_encoding"
+version = "0.1.2"
+description = "Base32, base64, hex, PEM, DER, CBOR, MessagePack and varints, and stream codecs"
+license = "MIT"
+repository = "https://github.com/supax0/data_encoding"
+
+[package.names]
+ar = "ترميز_البيانات"
+
+[dependencies]
+datetime = "0.1.2"
+
+[lib]
+path = "src/data_encoding.sn"
