@@ -1,12 +1,9 @@
-// اختبار: تفاضلي
-// أهداف: arm64-darwin,x86_64-linux
-// خروج: 0
-// نظير: tests/ar/encoding/base64_hex_stream.sn
 // The incremental base64, base64url and hex codecs: encoding or decoding in
 // two pieces, cut anywhere, gives what the one-shot functions give; errors
 // carry offsets from the start of the stream, padding followed by more data
 // is refused even when the data comes in a later piece, and the end refuses
 // a cut group (base64) or a cut digit pair (hex).
+import std.debug.assert;
 import data_encoding.base64;
 import data_encoding.hex;
 import std.text.compare;
@@ -64,7 +61,8 @@ def decode_text(t: string, cut: uint, url: bool, out: &mutable vector u8): uint 
     return decode_split(&b, cut, url, out);
 }
 
-def main(): int {
+@@test
+def every_split_agrees_with_the_one_shot_coders(): unit {
     // Lengths 0 to 7, every cut, both alphabets: as the one-shot encoders.
     let data: vector u8 = [0xFB, 0xFF, 0x00, 0x41, 0x7E, 0x3F, 0xBF, 0x80];
     let len: mutable uint = 0;
@@ -79,59 +77,68 @@ def main(): int {
         let cut: mutable uint = 0;
         while (cut <= len) {
             let a: string = encode_split(&src, cut, false);
-            if (!texts_equal(&a, &whole)) { return 1; };
+            assert(texts_equal(&a, &whole));
             let b: string = encode_split(&src, cut, true);
-            if (!texts_equal(&b, &whole_url)) { return 2; };
+            assert(texts_equal(&b, &whole_url));
             // And back, cut anywhere in the characters.
             let c: mutable uint = 0;
             while (c <= (length(chars) as uint)) {
                 let back: mutable vector u8 = [];
-                if (decode_split(&chars, c, false, &mutable back) != 0) { return 3; };
-                if (!same(&back, &src)) { return 4; };
+                assert(decode_split(&chars, c, false, &mutable back) == 0);
+                assert(same(&back, &src));
                 c := c + 1;
             }
             c := 0;
             while (c <= (length(chars_url) as uint)) {
                 let back: mutable vector u8 = [];
-                if (decode_split(&chars_url, c, true, &mutable back) != 0) { return 5; };
-                if (!same(&back, &src)) { return 6; };
+                assert(decode_split(&chars_url, c, true, &mutable back) == 0);
+                assert(same(&back, &src));
                 c := c + 1;
             }
             cut := cut + 1;
         }
         len := len + 1;
     }
+}
 
+@@test
+def malformed_base64_pieces_are_rejected(): unit {
     let sink: mutable vector u8 = [];
     // Padding, then a group in the next piece: refused at the first '=' slot.
-    if (decode_text("Zg==Zg==", 4, false, &mutable sink) != 1 + 2) { return 7; };
+    assert(decode_text("Zg==Zg==", 4, false, &mutable sink) == 1 + 2);
     // A bad character in the second piece, at its stream offset.
     sink := [];
-    if (decode_text("Zm9vYm!y", 4, false, &mutable sink) != 1 + 6) { return 8; };
+    assert(decode_text("Zm9vYm!y", 4, false, &mutable sink) == 1 + 6);
     // A cut group at the end.
     sink := [];
-    if (decode_text("Zm9vY", 3, false, &mutable sink) != 1000) { return 9; };
+    assert(decode_text("Zm9vY", 3, false, &mutable sink) == 1000);
     // base64url: the unpadded end is taken, one character is not.
     sink := [];
-    if (decode_text("Zm9vYg", 5, true, &mutable sink) != 0) { return 10; };
+    assert(decode_text("Zm9vYg", 5, true, &mutable sink) == 0);
     sink := [];
-    if (decode_text("Zm9vY", 5, true, &mutable sink) != 1000) { return 11; };
+    assert(decode_text("Zm9vY", 5, true, &mutable sink) == 1000);
     // Unused bits that are not zero.
     sink := [];
-    if (decode_text("QR==", 1, false, &mutable sink) != 1 + 1) { return 12; };
+    assert(decode_text("QR==", 1, false, &mutable sink) == 1 + 1);
     sink := [];
-    if (decode_text("QR", 1, true, &mutable sink) != 1 + 1) { return 13; };
+    assert(decode_text("QR", 1, true, &mutable sink) == 1 + 1);
+}
 
+@@test
+def malformed_base64_text_is_rejected(): unit {
     // The one-shot decoders keep their checks.
     match base64_decode(&"Zg=") with
     | result.err(base64_error.invalid_length) -> { }
-    | result.err(_) -> { return 14; }
-    | result.ok(_) -> { return 15; };
+    | result.err(_) -> { assert(false); }
+    | result.ok(_) -> { assert(false); };
     match base64url_decode(&"QQ=") with
-    | result.err(base64_error.invalid_padding(at)) -> { if (at != 2) { return 16; }; }
-    | result.err(_) -> { return 17; }
-    | result.ok(_) -> { return 18; };
+    | result.err(base64_error.invalid_padding(at)) -> { assert(at == 2); }
+    | result.err(_) -> { assert(false); }
+    | result.ok(_) -> { assert(false); };
+}
 
+@@test
+def hexadecimal_in_pieces(): unit {
     // hex: a digit pair cut between pieces, one digit at a time.
     let hex_chars: vector u8 = bytes_from_text("48656C6c6f");
     let h: mutable hex_decoder = hex_decoder_new();
@@ -140,36 +147,53 @@ def main(): int {
     while (i < 10) {
         match hex_decode_chunk(&mutable h, &hex_chars, i, 1, &mutable out) with
         | result.ok(_) -> { }
-        | result.err(_) -> { return 19; };
+        | result.err(_) -> { assert(false); };
         i := i + 1;
     }
     match hex_decode_finish(&mutable h) with
     | result.ok(_) -> { }
-    | result.err(_) -> { return 20; };
+    | result.err(_) -> { assert(false); };
     let hello: vector u8 = bytes_from_text("Hello");
-    if (!same(&out, &hello)) { return 21; };
+    assert(same(&out, &hello));
     let enc: mutable vector u8 = [];
     hex_encode_chunk(&hello, 0, 2, false, &mutable enc);
     hex_encode_chunk(&hello, 2, 3, true, &mutable enc);
     let enc_text: string = from_bytes(&enc);
-    if (!texts_equal(&enc_text, &"48656C6C6F")) { return 22; };
+    assert(texts_equal(&enc_text, &"48656C6C6F"));
+}
+
+@@test
+def malformed_hexadecimal_is_rejected(): unit {
+    // hex: a digit pair cut between pieces, one digit at a time.
+    let hex_chars: vector u8 = bytes_from_text("48656C6c6f");
+    let h: mutable hex_decoder = hex_decoder_new();
+    let out: mutable vector u8 = [];
+    let i: mutable uint = 0;
+    while (i < 10) {
+        match hex_decode_chunk(&mutable h, &hex_chars, i, 1, &mutable out) with
+        | result.ok(_) -> { }
+        | result.err(_) -> { assert(false); };
+        i := i + 1;
+    }
+    match hex_decode_finish(&mutable h) with
+    | result.ok(_) -> { }
+    | result.err(_) -> { assert(false); };
 
     // hex: a bad digit in a later piece, and a cut pair at the end.
     let bad: vector u8 = bytes_from_text("4865x6");
     match hex_decode_chunk(&mutable h, &bad, 0, 3, &mutable out) with
     | result.ok(_) -> { }
-    | result.err(_) -> { return 23; };
+    | result.err(_) -> { assert(false); };
     match hex_decode_chunk(&mutable h, &bad, 3, 3, &mutable out) with
-    | result.err(hex_error.invalid_character(at)) -> { if (at != 4) { return 24; }; }
-    | result.err(_) -> { return 25; }
-    | result.ok(_) -> { return 26; };
+    | result.err(hex_error.invalid_character(at)) -> { assert(at == 4); }
+    | result.err(_) -> { assert(false); }
+    | result.ok(_) -> { assert(false); };
     let h2: mutable hex_decoder = hex_decoder_new();
     match hex_decode_chunk(&mutable h2, &bad, 0, 3, &mutable out) with
     | result.ok(_) -> { }
-    | result.err(_) -> { return 27; };
+    | result.err(_) -> { assert(false); };
     match hex_decode_finish(&mutable h2) with
     | result.err(hex_error.odd_length) -> { }
-    | result.err(_) -> { return 28; }
-    | result.ok(_) -> { return 29; };
-    return 0;
+    | result.err(_) -> { assert(false); }
+    | result.ok(_) -> { assert(false); };
 }

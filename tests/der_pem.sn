@@ -1,0 +1,200 @@
+// DER, BER and PEM. The document and the object identifiers were encoded by
+// OpenSSL 3.0.13 (openssl asn1parse -genconf and -genstr); the rules are
+// those of X.690.
+import std.debug.assert;
+import std.debug.location;
+import std.process.panic;
+import std.text.from_bytes;
+import data_encoding.der;
+import data_encoding.pem;
+
+def same_bytes(found: &vector u8, expected: vector u8): bool { return *found == expected; }
+
+def document(): vector u8 {
+    return [0x30, 0x4B, 0x02, 0x01, 0x7F, 0x02, 0x02, 0x00, 0x80, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B, 0x01, 0x01, 0xFF, 0x17, 0x0D, 0x34, 0x39, 0x31, 0x32, 0x33, 0x31, 0x32, 0x33, 0x35, 0x39, 0x35, 0x39, 0x5A, 0x18, 0x0F, 0x32, 0x30, 0x35, 0x30, 0x30, 0x31, 0x30, 0x31, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x5A, 0xA0, 0x03, 0x02, 0x01, 0x00, 0x04, 0x05, 0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x03, 0x02, 0x00, 0x0F, 0x05, 0x00, 0x03, 0x02, 0x02, 0x84];
+}
+
+def has_number(found: option int, expected: int): bool {
+    match found with | option.some(value) -> { return value == expected; } | option.none -> { return false; };
+}
+
+def has_count(found: option uint, expected: uint): bool {
+    match found with | option.some(value) -> { return value == expected; } | option.none -> { return false; };
+}
+
+def has_bytes(found: option vector u8, expected: vector u8): bool {
+    match found with | option.some(value) -> { return value == expected; } | option.none -> { return false; };
+}
+
+def root_of(source: &vector u8): der_element {
+    match der_read_root(source) with | option.some(root) -> { return root; } | option.none -> { panic("a valid element was refused"); };
+}
+
+def children_of(source: &vector u8, parent: &der_element): vector der_element {
+    match der_children(source, parent) with | option.some(children) -> { return children; } | option.none -> { panic("a valid sequence was refused"); };
+}
+
+@@test
+def a_document_of_all_kinds(): unit {
+    let source: vector u8 = document();
+    let root: der_element = root_of(&source);
+    assert(root.الوسم == وسم_تسلسل_دي_إي_آر() && root.الطول == 75 && root.البداية == 2 && root.النهاية == 77);
+    let children: vector der_element = children_of(&source, &root);
+    assert(length(children) == 11);
+    let tags: vector uint = [
+        وسم_عدد_صحيح_دي_إي_آر(), وسم_عدد_صحيح_دي_إي_آر(), وسم_معرف_كائن_دي_إي_آر(), وسم_منطقي_دي_إي_آر(), وسم_وقت_عالمي_دي_إي_آر(), وسم_وقت_معمم_دي_إي_آر(),
+        وسم_سياق_مركب_دي_إي_آر(0), وسم_سلسلة_ثمانيات_دي_إي_آر(), وسم_سلسلة_بتات_دي_إي_آر(), وسم_فارغ_دي_إي_آر(), وسم_سلسلة_بتات_دي_إي_آر()
+    ];
+    for i in 0..11 { assert(children[i as uint].الوسم == tags[i as uint]); };
+    assert(has_count(der_small_integer(&source, &children[0]), 127));
+    assert(has_count(der_small_integer(&source, &children[1]), 128));
+    assert(has_bytes(der_unsigned_integer(&source, &children[1]), [128]));
+    let oid: vector u8 = der_oid_from_text("1.2.840.113549.1.1.11");
+    assert(معرف_كائن_يساوي_دي_إي_آر(&source, &children[2], &oid));
+    assert(!معرف_كائن_يساوي_دي_إي_آر(&source, &children[3], &oid));
+    assert(!معرف_كائن_يساوي_دي_إي_آر(&source, &children[2], &der_oid_from_text("1.2.840.113549.1.1.12")));
+    match der_boolean(&source, &children[3]) with | option.some(true) -> { } | _ -> { assert(false); };
+    // UTCTime has two digits of the year: 49 is 2049 (RFC 5280 4.1.2.5.1).
+    assert(has_number(der_time(&source, &children[4]), 2524607999));
+    assert(has_number(der_time(&source, &children[5]), 2524608000));
+    let inner: vector der_element = children_of(&source, &children[6]);
+    assert(length(inner) == 1 && has_count(der_small_integer(&source, &inner[0]), 0));
+    assert(der_content(&source, &children[7]) == bytes_from_text("hello"));
+    assert(محتوى_يساوي_دي_إي_آر(&source, &children[7], &bytes_from_text("hello")));
+    assert(!محتوى_يساوي_دي_إي_آر(&source, &children[7], &bytes_from_text("hellO")));
+    assert(same_bytes(&ترميز_كامل_دي_إي_آر(&source, &children[7]), [4, 5, 104, 101, 108, 108, 111]));
+    assert(has_bytes(der_bit_string(&source, &children[8]), [15]));
+    // Bits 0 and 5, with two bits not used.
+    assert(has_count(بتات_مسماة_دي_إي_آر(&source, &children[10]), 33));
+    match der_bit_string(&source, &children[10]) with | option.some(_) -> { assert(false); } | option.none -> { };
+    // Asked for by a wrong tag.
+    match أبناء_بوسم_دي_إي_آر(&source, &root, وسم_مجموعة_دي_إي_آر()) with | option.some(_) -> { assert(false); } | option.none -> { };
+    match أبناء_بوسم_دي_إي_آر(&source, &root, وسم_تسلسل_دي_إي_آر()) with | option.some(same) -> { assert(length(same) == 11); } | option.none -> { assert(false); };
+    match der_children(&source, &children[0]) with | option.some(_) -> { assert(false); } | option.none -> { };
+    match der_boolean(&source, &children[0]) with | option.some(_) -> { assert(false); } | option.none -> { };
+    match der_time(&source, &children[0]) with | option.some(_) -> { assert(false); } | option.none -> { };
+    match der_unsigned_integer(&source, &children[2]) with | option.some(_) -> { assert(false); } | option.none -> { };
+}
+
+@@test
+def every_cut_document_is_refused(): unit {
+    let source: vector u8 = document();
+    let part: mutable vector u8 = [];
+    for i in 0..77 {
+        match der_read_root(&part) with | option.some(_) -> { assert(false); } | option.none -> { };
+        append(part, source[i as uint]);
+    };
+    match der_read_root(&part) with | option.some(_) -> { } | option.none -> { assert(false); };
+    append(part, 0);
+    match der_read_root(&part) with | option.some(_) -> { assert(false); } | option.none -> { };
+}
+
+@@track_caller
+def refused_root(bytes: vector u8, _place: source_location): unit {
+    match der_read_root(&bytes) with | option.some(_) -> { assert(false); } | option.none -> { };
+}
+
+@@test
+def lengths_must_be_minimal(): unit {
+    // X.690 10.1: one form only, the shortest; no indefinite length.
+    refused_root([0x04, 0x81, 0x01, 0x00]);
+    refused_root([0x24, 0x80, 0x00, 0x00]);
+    refused_root([0x04, 0x82, 0x00, 0x80]);
+    refused_root([0x1F, 0x01, 0x00]);
+    refused_root([0x04, 0x84, 0xFF, 0xFF, 0xFF, 0xFF]);
+    refused_root([0x04, 0x88, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+    let sizes: vector int = [0, 127, 128, 255, 256, 65535, 65536];
+    let heads: vector vector u8 = [[4, 0], [4, 127], [4, 0x81, 0x80], [4, 0x81, 0xFF], [4, 0x82, 1, 0], [4, 0x82, 0xFF, 0xFF], [4, 0x83, 1, 0, 0]];
+    for i in 0..7 {
+        let content: mutable vector u8 = [];
+        for _ in 0..(sizes[i as uint]) { append(content, 7); };
+        let encoded: vector u8 = der_encode_element(4, &content);
+        let head: uint = length(heads[i as uint]) as uint;
+        for j in 0..(head as int) { assert(encoded[j as uint] == heads[i as uint][j as uint]); };
+        let root: der_element = root_of(&encoded);
+        assert(root.البداية == head && root.الطول == (sizes[i as uint] as uint));
+        assert(der_content(&encoded, &root) == content);
+    };
+}
+
+@@test
+def integers_and_booleans_have_one_form(): unit {
+    // X.690 8.3.2 and 11.1. A negative number is not an unsigned one.
+    let bad: vector vector u8 = [[2, 0], [2, 1, 0x80], [2, 2, 0, 0x7F], [2, 1, 0xFF]];
+    for bytes in &bad { match der_unsigned_integer(bytes, &root_of(bytes)) with | option.some(_) -> { assert(false); } | option.none -> { }; };
+    let large: vector u8 = [2, 9, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+    match der_small_integer(&large, &root_of(&large)) with | option.some(_) -> { assert(false); } | option.none -> { };
+    let one: vector u8 = [1, 1, 1];
+    match der_boolean(&one, &root_of(&one)) with | option.some(_) -> { assert(false); } | option.none -> { };
+    let no: vector u8 = [1, 1, 0];
+    match der_boolean(&no, &root_of(&no)) with | option.some(false) -> { } | _ -> { assert(false); };
+}
+
+@@test
+def object_identifiers(): unit {
+    assert(same_bytes(&der_oid_from_text("2.999.3"), [0x88, 0x37, 0x03]));
+    assert(same_bytes(&der_oid_from_text("0.9.2342.19200300.100.1.25"), [0x09, 0x92, 0x26, 0x89, 0x93, 0xF2, 0x2C, 0x64, 0x01, 0x19]));
+    assert(same_bytes(&der_oid_from_text("1.3.6.1.4.1.311.21.20"), [0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x15, 0x14]));
+    let bad: vector string = ["", "1", "1.", ".1", "1..2", "3.1", "1.40", "0.40", "1.2.x", "1.2.-3", "1.2.99999999999999999999"];
+    for text in &bad { assert(length(der_oid_from_text(copy_text(text))) == 0); };
+}
+
+@@track_caller
+def time_of(tag: uint, text: string, expected: int, _place: source_location): unit {
+    let bytes: vector u8 = der_encode_element(tag, &bytes_from_text(text));
+    let found: option int = der_time(&bytes, &root_of(&bytes));
+    if (expected == 1) { match found with | option.some(_) -> { assert(false); } | option.none -> { }; }
+    else { assert(has_number(found, expected)); };
+}
+
+@@test
+def times(): unit {
+    // RFC 5280 4.1.2.5: with seconds, in Greenwich time, without fractions.
+    time_of(0x17, "500101000000Z", -631152000);
+    time_of(0x17, "700101000000Z", 0);
+    time_of(0x18, "19700101000000Z", 0);
+    // 1 stands for a refusal.
+    time_of(0x17, "7001010000Z", 1);
+    time_of(0x17, "700101000000+0000", 1);
+    time_of(0x17, "700230000000Z", 1);
+    time_of(0x17, "700101240000Z", 1);
+    time_of(0x17, "7001010000000", 1);
+    time_of(0x17, "70010100000xZ", 1);
+    time_of(0x18, "19700101000000.5Z", 1);
+    time_of(0x18, "700101000000Z", 1);
+}
+
+@@test
+def ber_becomes_der(): unit {
+    // X.690 8.14 and 8.7: an indefinite length and a string of segments.
+    let ber: vector u8 = [0x30, 0x80, 0x24, 0x80, 0x04, 0x02, 0x68, 0x65, 0x04, 0x81, 0x03, 0x6C, 0x6C, 0x6F, 0x00, 0x00, 0x02, 0x01, 0x05, 0x00, 0x00];
+    assert(has_bytes(der_from_ber(&ber), [0x30, 0x0A, 0x04, 0x05, 0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x02, 0x01, 0x05]));
+    assert(has_bytes(der_from_ber(&document()), document()));
+    let part: mutable vector u8 = [];
+    for i in 0..21 {
+        match der_from_ber(&part) with | option.some(_) -> { assert(false); } | option.none -> { };
+        append(part, ber[i as uint]);
+    };
+    // A number inside a string of segments, and nesting without end.
+    match der_from_ber(&[0x24, 0x03, 0x02, 0x01, 0x05]) with | option.some(_) -> { assert(false); } | option.none -> { };
+    let deep: mutable vector u8 = [];
+    for _ in 0..1000 { append(deep, 0x30); append(deep, 0x80); };
+    for _ in 0..2000 { append(deep, 0); };
+    match der_from_ber(&deep) with | option.some(_) -> { assert(false); } | option.none -> { };
+}
+
+@@test
+def pem_blocks(): unit {
+    // RFC 7468: text outside the blocks is ignored, and lines may end in two
+    // characters.
+    let source: vector u8 = bytes_from_text("note\n-----BEGIN A B-----\naGVs\r\nbG8=\r\n-----END A B-----\n-----BEGIN C-----\nAQI=\n-----END C-----\n-----BEGIN C-----\nAw==\n-----END C-----\n");
+    let blocks: vector pem_block = pem_decode(&source);
+    assert(length(blocks) == 3);
+    assert(blocks[0].الوصف == bytes_from_text("A B") && blocks[0].البيانات == bytes_from_text("hello"));
+    let found: vector vector u8 = pem_blocks_with_label(&source, "C");
+    assert(length(found) == 2 && same_bytes(&found[0], [1, 2]) && same_bytes(&found[1], [3]));
+    assert(length(pem_blocks_with_label(&source, "D")) == 0);
+    // No end, another label at the end, content that is not base64.
+    let bad: vector string = ["", "-----BEGIN C-----", "-----BEGIN C-----\nAQI=\n", "-----BEGIN C-----\nAQI=\n-----END D-----\n", "-----BEGIN C-----\nA*I=\n-----END C-----\n"];
+    for text in &bad { assert(length(pem_decode(&bytes_from_text(copy_text(text)))) == 0); };
+}

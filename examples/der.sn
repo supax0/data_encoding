@@ -2,7 +2,6 @@
 import std.io.println;
 import data_encoding.der;
 
-
 def main(): int {
     let der: vector u8 = [48 as u8, 3 as u8, 2 as u8, 1 as u8, 5 as u8];
     match der_read_root(&der) with

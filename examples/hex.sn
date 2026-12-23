@@ -2,7 +2,6 @@
 import std.io.println;
 import data_encoding.hex;
 
-
 def main(): int {
     let data: vector u8 = [0, 1, 15, 255];
     println(hex_encode(&data));

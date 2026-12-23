@@ -1,0 +1,31 @@
+// Hex and base64 of a few bytes, and hex back to bytes.
+import std.debug.assert;
+import data_encoding.hex;
+import data_encoding.base64;
+import std.text.compare;
+
+@@test
+def hexadecimal_round_trips(): unit {
+    let bytes: vector u8 = [0x53, 0x75, 0x6C];
+
+    let hexed: string = hex_encode(&bytes);
+    let expected_hex: string = "53756c";
+    assert(texts_equal(&hexed, &expected_hex));
+    match hex_decode(&hexed) with
+    | result.err(_) -> { assert(false); }
+    | result.ok(decoded) -> {
+        assert(length(decoded) == 3);
+        assert(!(decoded[0] != 0x53));
+        assert(!(decoded[1] != 0x75));
+        assert(!(decoded[2] != 0x6C));
+    };
+}
+
+@@test
+def base64_encodes_bytes(): unit {
+    let bytes: vector u8 = [0x53, 0x75, 0x6C];
+
+    let base64: string = base64_encode(&bytes);
+    let expected_base64: string = "U3Vs";
+    assert(texts_equal(&base64, &expected_base64));
+}

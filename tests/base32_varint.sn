@@ -1,0 +1,108 @@
+// Base 32, hexadecimal in capitals and variable-length integers.
+import std.debug.assert;
+import std.debug.location;
+import std.text.from_bytes;
+import data_encoding.base32;
+import data_encoding.codecs;
+import data_encoding.hex;
+import data_encoding.varint;
+
+def same_bytes(found: &vector u8, expected: vector u8): bool { return *found == expected; }
+
+@@test
+def the_vectors_of_rfc_4648(): unit {
+    // Section 10.
+    let plain: vector string = ["", "f", "fo", "foo", "foob", "fooba", "foobar"];
+    let coded: vector string = ["", "MY======", "MZXQ====", "MZXW6===", "MZXW6YQ=", "MZXW6YTB", "MZXW6YTBOI======"];
+    let hexed: vector string = ["", "66", "666F", "666F6F", "666F6F62", "666F6F6261", "666F6F626172"];
+    for i in 0..7 {
+        let bytes: vector u8 = bytes_from_text(copy_text(&plain[i as uint]));
+        assert(base32_encode(&bytes) == coded[i as uint]);
+        match base32_decode(&coded[i as uint]) with | result.ok(back) -> { assert(back == bytes); } | result.err(_) -> { assert(false); };
+        assert(hex_encode_upper(&bytes) == hexed[i as uint]);
+    };
+}
+
+@@test
+def malformed_base_32(): unit {
+    let sizes: vector string = ["M", "MY", "MY=====", "MZXW6YTBOI"];
+    for text in &sizes { match base32_decode(text) with | result.err(base32_error.طول_غير_صالح) -> { } | _ -> { assert(false); }; };
+    // Padding of a size that no input gives, padding inside, and pad bits
+    // that are not zero (section 3.5).
+    let padding: vector string = ["========", "M=======", "MZX=====", "MZXW6Y==", "MZ======"];
+    for text in &padding { match base32_decode(text) with | result.err(base32_error.حشو_غير_صالح(_)) -> { } | _ -> { assert(false); }; };
+    match base32_decode(&"MY=A====") with | result.err(_) -> { } | result.ok(_) -> { assert(false); };
+    // Not of the alphabet: 0, 1, 8 and 9.
+    let letters: vector string = ["MZXW6YT0", "1ZXW6YTB", "MZX86YTB", "MZXW*YTB"];
+    let places: vector uint = [7, 0, 3, 4];
+    for i in 0..4 { match base32_decode(&letters[i as uint]) with | result.err(base32_error.محرف_غير_صالح(at)) -> { assert(at == places[i as uint]); } | _ -> { assert(false); }; };
+}
+
+@@track_caller
+def unsigned_value(value: u64, bytes: vector u8, _place: source_location): unit {
+    assert(varint_encode(value) == bytes);
+    match varint_decode(&bytes) with | result.ok(back) -> { assert(back == value); } | result.err(_) -> { assert(false); };
+}
+
+@@test
+def varints_of_protocol_buffers(): unit {
+    // protobuf.dev/programming-guides/encoding: 150 is 96 01; and the limits.
+    unsigned_value(0, [0]);
+    unsigned_value(127, [0x7F]);
+    unsigned_value(128, [0x80, 0x01]);
+    unsigned_value(150, [0x96, 0x01]);
+    unsigned_value(18446744073709551615, [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01]);
+    let empty: vector u8 = [];
+    match varint_decode(&empty) with | result.err(varint_error.truncated) -> { } | _ -> { assert(false); };
+    match varint_decode(&[0x96]) with | result.err(varint_error.truncated) -> { } | _ -> { assert(false); };
+    match varint_decode(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02]) with | result.err(varint_error.overflow) -> { } | _ -> { assert(false); };
+    match varint_decode(&[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01]) with | result.err(varint_error.overflow) -> { } | _ -> { assert(false); };
+    // Bytes after the number.
+    match varint_decode(&[0x01, 0x00]) with | result.err(varint_error.overflow) -> { } | _ -> { assert(false); };
+    let used: mutable uint = 0;
+    match uleb128_decode_from(&[9, 0x96, 0x01, 9], 1, &mutable used) with | result.ok(value) -> { assert(value == 150 && used == 2); } | result.err(_) -> { assert(false); };
+}
+
+@@track_caller
+def signed_value(value: int, mapped: u64, _place: source_location): unit {
+    assert(zigzag_encode_i64(value) == mapped && zigzag_decode_i64(mapped) == value);
+    let bytes: vector u8 = signed_varint_encode(value);
+    assert(bytes == varint_encode(mapped));
+    match signed_varint_decode(&bytes) with | result.ok(back) -> { assert(back == value); } | result.err(_) -> { assert(false); };
+}
+
+@@test
+def zigzag_of_protocol_buffers(): unit {
+    // The table of the same page, and the limits of 64 bits.
+    signed_value(0, 0);
+    signed_value(-1, 1);
+    signed_value(1, 2);
+    signed_value(-2, 3);
+    signed_value(0x7FFFFFFF, 0xFFFFFFFE);
+    signed_value(-2147483648, 0xFFFFFFFF);
+    signed_value(9223372036854775807, 18446744073709551614);
+    signed_value(-9223372036854775807 - 1, 18446744073709551615);
+    let used: mutable uint = 0;
+    match signed_varint_decode_from(&[9, 3, 9], 1, &mutable used) with | result.ok(value) -> { assert(value == -2 && used == 1); } | result.err(_) -> { assert(false); };
+    match signed_varint_decode(&[0x80]) with | result.err(varint_error.truncated) -> { } | _ -> { assert(false); };
+}
+
+@@test
+def hexadecimal_as_a_stream(): unit {
+    let bytes: vector u8 = [0x00, 0xAB, 0xFF];
+    let coder: mutable hex_encoder = hex_encoder_new(true);
+    let out: mutable vector u8 = [];
+    match coder.codec_feed(&bytes, 1, 2, &mutable out) with | result.ok(taken) -> { assert(taken == 2); } | result.err(_) -> { assert(false); };
+    match coder.codec_flush(&mutable out) with | result.ok(_) -> { } | result.err(_) -> { assert(false); };
+    match coder.codec_finish(&mutable out) with | result.ok(_) -> { } | result.err(_) -> { assert(false); };
+    assert(from_bytes(&out) == "ABFF");
+    // A pair cut between two parts, then an input that ends inside a pair.
+    let decoder: mutable hex_decoder = hex_decoder_new();
+    let back: mutable vector u8 = [];
+    for i in 0..4 { match decoder.codec_feed(&out, i as uint, 1, &mutable back) with | result.ok(taken) -> { assert(taken == 1); } | result.err(_) -> { assert(false); }; };
+    assert(same_bytes(&back, [0xAB, 0xFF]));
+    match decoder.codec_feed(&out, 0, 1, &mutable back) with | result.ok(_) -> { } | result.err(_) -> { assert(false); };
+    match decoder.codec_finish(&mutable back) with | result.ok(_) -> { assert(false); } | result.err(error) -> { assert(error == رمز_مدخل_غير_صالح()); };
+    let other: mutable hex_decoder = hex_decoder_new();
+    match other.codec_feed(&bytes_from_text("0g"), 0, 2, &mutable back) with | result.ok(_) -> { assert(false); } | result.err(error) -> { assert(error == رمز_مدخل_غير_صالح()); };
+}
