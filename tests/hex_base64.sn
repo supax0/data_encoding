@@ -1,8 +1,8 @@
 // Hex and base64 of a few bytes, and hex back to bytes.
-import std.debug.assert;
+import std.panicking;
 import data_encoding.hex;
 import data_encoding.base64;
-import std.text.compare;
+import std.str.traits;
 
 @@test
 def hexadecimal_round_trips(): unit {

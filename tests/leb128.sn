@@ -1,5 +1,5 @@
 // data_encoding.varint: LEB128 in the forms of DWARF, WebAssembly and Mach-O.
-import std.debug.assert;
+import std.panicking;
 import data_encoding.varint;
 
 def bytes_are(actual: &vector u8, expected: &vector u8): bool {

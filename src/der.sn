@@ -4,7 +4,7 @@
 // high tag numbers, minimal INTEGER encodings, BOOLEAN as 0x00/0xFF and
 // BIT STRING unused-bit counts below 8. Anything else is rejected; BER input
 // is accepted only through the explicit normalizer at the end of this file.
-استورد المكتبة.حروف.أسكي;
+استورد المكتبة.أعداد.أسكي;
 استورد المكتبة.نصوص.من_بايتات;
 استورد تاريخ_ووقت.تقويم;
 

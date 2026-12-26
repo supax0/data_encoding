@@ -3,8 +3,9 @@
 // a block with mismatched labels or invalid base64 is skipped, and the caller
 // decides whether that is acceptable (a CA bundle may contain other blocks).
 
-استورد المكتبة.بايتات.مقارنة;
-استورد المكتبة.حروف.أسكي;
+استورد المكتبة.شرائح.مقارنة;
+استورد المكتبة.شرائح;
+استورد المكتبة.أعداد.أسكي;
 استورد ترميز_البيانات.قاعدة64;
 استورد المكتبة.نصوص.من_بايتات;
 

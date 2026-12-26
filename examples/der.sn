@@ -1,5 +1,5 @@
 // Parse a real DER SEQUENCE containing one ASN.1 INTEGER.
-import std.io.println;
+import std.io.stdio.println;
 import data_encoding.der;
 
 def main(): int {

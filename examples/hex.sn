@@ -1,5 +1,5 @@
 // Encode bytes in hexadecimal.
-import std.io.println;
+import std.io.stdio.println;
 import data_encoding.hex;
 
 def main(): int {

@@ -1,6 +1,6 @@
 // Stream codecs as readers and writers: the trait مرمز_تدفقي for a codec that
 // takes its input in pieces, its implementations for the incremental UTF-8
-// validation of std.encoding and the base64 and hex codecs of this package
+// validation of std.string.utf8 and the base64 and hex codecs of this package
 // (other packages implement it for theirs, as compression does for DEFLATE
 // and gzip), and two adapters over the std.io shapes: a reader that decodes
 // (or encodes) what it reads from an inner reader, and a writer that encodes
@@ -12,17 +12,17 @@
 // whose stream has ended takes no more bytes.
 //
 // The adapters keep the codec and its buffers, so they read and write
-// through a mutable reference, as std.io.buffered_reader's قارئ_مخزن and
-// std.io.buffered_writer's كاتب_مخزن do; their read and write functions
+// through a mutable reference, as std.io.buffered.bufreader's قارئ_مخزن and
+// std.io.buffered.bufwriter's كاتب_مخزن do; their read and write functions
 // take the same arguments as the shapes.
 //
 // Errors are the negative codes of the inner reader or writer, unchanged;
 // -22 is input the codec refuses (not UTF-8, not base64, a corrupt or cut
 // compressed stream), and -1 an inner reader or writer that broke the
 // shape's contract (a count outside the requested range).
-استورد المكتبة.دخ.قارئ;
-استورد المكتبة.دخ.كاتب;
-استورد المكتبة.ترميز.يوتيف8;
+استورد المكتبة.دخ.قراءة;
+استورد المكتبة.دخ.كتابة;
+استورد المكتبة.نصوص.يوتيف8;
 استورد ترميز_البيانات.قاعدة64;
 استورد ترميز_البيانات.سداسي;
 

@@ -1,8 +1,8 @@
 // A command-line Base64 encoder: encode the first argument, or "abc" when there is none.
-import std.io.println;
-import std.process.argument_count;
-import std.process.argument;
-import std.text.from_bytes;
+import std.io.stdio.println;
+import std.env.argument_count;
+import std.env.argument;
+import std.string.from_bytes;
 import data_encoding.base64;
 
 def read_input(default: string): string {

@@ -1,6 +1,6 @@
 // Base64 turns bytes into text and back again.
-import std.io.println;
-import std.text.from_bytes;
+import std.io.stdio.println;
+import std.string.from_bytes;
 import data_encoding.base64;
 
 def main(): int {
